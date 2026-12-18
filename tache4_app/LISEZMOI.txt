@@ -1,0 +1,9 @@
+Lancer sur un PC avec Python 3 (recommandé) :
+  1. Dézipper, ouvrir un terminal dans le dossier
+  2. pip install -r requirements.txt
+  3. Définir les variables (clé : portail Azure > compte de stockage > Access keys)
+     PowerShell :  $env:STORAGE_ACCOUNT_NAME="stvideoXXXXXX" ; $env:STORAGE_ACCOUNT_KEY="LA_CLE"
+     Linux/Mac  :  export STORAGE_ACCOUNT_NAME=stvideoXXXXXX STORAGE_ACCOUNT_KEY=LA_CLE
+  4. python app.py   puis ouvrir http://127.0.0.1:5000
+Autre possibilité : Azure Cloud Shell + bouton "Web preview" sur le port 5000 (petites vidéos).
+Ne jamais publier la clé. L'application n'a pas d'authentification : démonstration uniquement.

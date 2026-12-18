@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plateforme de streaming</title>
+  <style>
+    :root {
+      --beige: #F5EDE0;      /* fond */
+      --creme: #FFFBF4;      /* cartes */
+      --cafe-glace: #C9A98A; /* café glacé : bordures, accents doux */
+      --cafe-clair: #A67B5B; /* boutons */
+      --cafe-fonce: #3E2A1E; /* café serré : textes, en-tête */
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--beige); color: var(--cafe-fonce);
+           font-family: "Segoe UI", system-ui, sans-serif; line-height: 1.5; }
+    header { background: var(--cafe-fonce); color: var(--beige); padding: 1.4rem 1rem; text-align: center; }
+    header h1 { margin: 0; font-size: 1.6rem; letter-spacing: .5px; }
+    header p { margin: .3rem 0 0; color: var(--cafe-glace); font-size: .95rem; }
+    main { max-width: 860px; margin: 1.5rem auto; padding: 0 1rem; display: grid; gap: 1.2rem; }
+    section { background: var(--creme); border: 1px solid var(--cafe-glace); border-radius: 12px; padding: 1.2rem 1.4rem; }
+    h2 { margin: 0 0 .8rem; font-size: 1.15rem; display: flex; align-items: center; gap: .6rem; }
+    h2 span { background: var(--cafe-fonce); color: var(--beige); width: 1.8rem; height: 1.8rem; border-radius: 50%;
+              display: inline-flex; align-items: center; justify-content: center; font-size: .95rem; }
+    .row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+    input[type=file], select { padding: .5rem; border: 1px solid var(--cafe-glace); border-radius: 8px;
+                               background: #fff; color: var(--cafe-fonce); font: inherit; }
+    button { padding: .55rem 1.2rem; border: 0; border-radius: 8px; background: var(--cafe-clair);
+             color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button:hover { background: var(--cafe-fonce); }
+    button:disabled { background: var(--cafe-glace); cursor: wait; }
+    #msg { min-height: 1.4rem; margin: .8rem 0 0; font-weight: 500; }
+    video { width: 100%; margin-top: 1rem; border-radius: 10px; background: #1b120c; }
+    #level { background: var(--cafe-glace); color: var(--cafe-fonce); padding: .15rem .6rem; border-radius: 99px; font-size: .85rem; }
+    #level:empty { display: none; }
+    footer { text-align: center; padding: 1rem; color: var(--cafe-clair); font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Plateforme de streaming vidéo</h1>
+    <p>Azure, FFmpeg et streaming adaptatif HLS</p>
+  </header>
+
+  <main>
+    <section>
+      <h2><span>1</span> Envoyer une vidéo</h2>
+      <div class="row">
+        <input id="file" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.flv,.wmv">
+        <button id="send">Envoyer</button>
+      </div>
+      <p id="msg"></p>
+    </section>
+
+    <section>
+      <h2><span>2</span> Regarder</h2>
+      <div class="row">
+        <select id="list">
+          <option value="">Choisir une vidéo</option>
+          {% for v in videos %}<option>{{ v }}</option>{% endfor %}
+        </select>
+        <label>Qualité : <select id="quality"><option value="-1">Auto</option></select></label>
+        <span id="level"></span>
+      </div>
+      <video id="video" controls playsinline></video>
+    </section>
+  </main>
+
+  <footer>Projet 7 : Sumayya, Abdelhadi, Wissal, Khaoula</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    let hls = null;
+
+    function play(url) {
+      if (hls) { hls.destroy(); hls = null; }
+      $("quality").length = 1;
+      $("level").textContent = "";
+      if (window.Hls && Hls.isSupported()) {
+        hls = new Hls();
+        hls.on(Hls.Events.MANIFEST_PARSED, (e, d) => {
+          d.levels.forEach((l, i) => $("quality").add(new Option(l.height + "p", i)));
+        });
+        hls.on(Hls.Events.LEVEL_SWITCHED, (e, d) => {
+          $("level").textContent = "En cours : " + hls.levels[d.level].height + "p";
+        });
+        hls.loadSource(url);
+        hls.attachMedia($("video"));
+      } else {
+        $("video").src = url; // Safari
+      }
+    }
+
+    async function getStatus(name) {
+      return (await fetch("status/" + name)).json();
+    }
+
+    async function waitFor(name) {
+      for (let i = 0; i < 180; i++) { // 30 minutes au maximum
+        const s = await getStatus(name);
+        if (s.ready) {
+          $("msg").textContent = "Vidéo prête.";
+          $("list").add(new Option(name, name));
+          $("list").value = name;
+          return play(s.url);
+        }
+        await new Promise(r => setTimeout(r, 10000));
+      }
+      $("msg").textContent = "Délai dépassé : vérifier les journaux du conteneur.";
+    }
+
+    $("send").onclick = async () => {
+      const file = $("file").files[0];
+      if (!file) return;
+      const data = new FormData();
+      data.append("video", file);
+      $("msg").textContent = "Envoi en cours...";
+      $("send").disabled = true;
+      try {
+        const r = await fetch("upload", { method: "POST", body: data });
+        if (!r.ok) throw new Error();
+        const { name } = await r.json();
+        $("msg").textContent = "Vidéo envoyée. Conversion en cours...";
+        await waitFor(name);
+      } catch {
+        $("msg").textContent = "Échec : vérifier le format, la taille et le serveur.";
+      } finally {
+        $("send").disabled = false;
+      }
+    };
+
+    $("list").onchange = async () => {
+      if ($("list").value) play((await getStatus($("list").value)).url);
+    };
+    $("quality").onchange = () => { if (hls) hls.currentLevel = Number($("quality").value); };
+  </script>
+</body>
+</html>

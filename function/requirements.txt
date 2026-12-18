@@ -1,0 +1,4 @@
+azure-functions
+azure-identity==1.19.0
+azure-mgmt-containerinstance==10.1.0
+azure-storage-blob==12.23.1

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test du lecteur HLS</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    input[type=text] { width: 100%; padding: .5rem; box-sizing: border-box; }
+    video { width: 100%; background: #000; margin-top: 1rem; }
+    pre { background: #f3f3f3; padding: .75rem; max-height: 220px; overflow: auto; }
+    button, select { padding: .4rem .8rem; }
+  </style>
+</head>
+<body>
+  <h1>Test du streaming adaptatif (HLS)</h1>
+  <label for="src">URL du fichier master.m3u8</label>
+  <input id="src" type="text"
+         placeholder="https://STORAGE.blob.core.windows.net/output/ma_video/master.m3u8">
+  <p>
+    <button id="load">Charger</button>
+    Qualité :
+    <select id="quality"><option value="-1">Auto (adaptatif)</option></select>
+  </p>
+  <video id="video" controls playsinline></video>
+  <h3>Journal</h3>
+  <pre id="info"></pre>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <script>
+    const video = document.getElementById("video");
+    const srcInput = document.getElementById("src");
+    const info = document.getElementById("info");
+    const select = document.getElementById("quality");
+    let hls = null;
+
+    // On peut aussi ouvrir la page avec  test.html?src=<URL>
+    const params = new URLSearchParams(location.search);
+    if (params.get("src")) srcInput.value = params.get("src");
+
+    function log(msg) {
+      const t = new Date().toLocaleTimeString();
+      info.textContent = "[" + t + "] " + msg + "\n" + info.textContent;
+    }
+
+    function load() {
+      const url = srcInput.value.trim();
+      if (!url) { log("Entrez une URL."); return; }
+      if (hls) { hls.destroy(); hls = null; }
+      select.length = 1;
+      select.value = "-1";
+
+      if (window.Hls && Hls.isSupported()) {
+        hls = new Hls();
+        hls.on(Hls.Events.MANIFEST_PARSED, function (e, data) {
+          data.levels.forEach(function (l, i) {
+            const o = document.createElement("option");
+            o.value = i;
+            o.textContent = l.height + "p (" + Math.round(l.bitrate / 1000) + " kb/s)";
+            select.appendChild(o);
+          });
+          log("Manifeste chargé : " + data.levels.length + " qualités disponibles.");
+          video.play().catch(function () {});
+        });
+        hls.on(Hls.Events.LEVEL_SWITCHED, function (e, data) {
+          log("Qualité active : " + hls.levels[data.level].height + "p");
+        });
+        hls.on(Hls.Events.ERROR, function (e, data) {
+          log("Erreur" + (data.fatal ? " FATALE" : "") + " : " + data.type + " / " + data.details);
+        });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = url;
+        log("Lecture HLS native (Safari).");
+      } else {
+        log("HLS n'est pas supporté par ce navigateur.");
+      }
+    }
+
+    select.addEventListener("change", function () {
+      if (hls) {
+        hls.currentLevel = parseInt(select.value, 10);
+        log(select.value === "-1" ? "Mode automatique" : "Qualité forcée : " + select.options[select.selectedIndex].text);
+      }
+    });
+    document.getElementById("load").addEventListener("click", load);
+    if (srcInput.value) load();
+  </script>
+</body>
+</html>
